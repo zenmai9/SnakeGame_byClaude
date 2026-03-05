@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>🐍 Snake Game</title>
+  <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <style>
+    /* =============================================
+       CSS変数：色やサイズを一か所で管理する
+       後で色を変えたい時はここだけ変えればOK！
+    ============================================= */
+    :root {
+      --bg:        #0a0a0f;
+      --panel:     #12121a;
+      --border:    #2a2a3d;
+      --green:     #00ff88;
+      --green-dim: #00994d;
+      --head:      #ffffff;
+      --food:      #ff4466;
+      --food-glow: #ff446688;
+      --text:      #c8c8e0;
+      --accent:    #7b5ea7;
+      --grid-size: 20; /* マス目の数（縦横） */
+    }
+
+    /* =============================================
+       全体レイアウト：画面中央にゲームを配置
+    ============================================= */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Share Tech Mono', monospace;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+      /* 背景にドットパターンを追加 */
+      background-image: radial-gradient(circle, #1a1a2e 1px, transparent 1px);
+      background-size: 30px 30px;
+    }
+
+    /* =============================================
+       タイトル部分
+    ============================================= */
+    h1 {
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(16px, 3vw, 26px);
+      color: var(--green);
+      text-shadow: 0 0 20px var(--green), 0 0 40px var(--green-dim);
+      margin-bottom: 24px;
+      letter-spacing: 2px;
+      animation: flicker 4s infinite;
+    }
+
+    /* タイトルがチラつくアニメーション */
+    @keyframes flicker {
+      0%,95%,100% { opacity: 1; }
+      96%          { opacity: 0.6; }
+      97%          { opacity: 1; }
+      98%          { opacity: 0.4; }
+    }
+
+    /* =============================================
+       スコア・ハイスコア表示エリア
+    ============================================= */
+    .score-board {
+      display: flex;
+      gap: 40px;
+      margin-bottom: 16px;
+    }
+
+    .score-item {
+      text-align: center;
+    }
+
+    .score-label {
+      font-size: 9px;
+      color: var(--accent);
+      letter-spacing: 2px;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .score-value {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 20px;
+      color: var(--green);
+      text-shadow: 0 0 10px var(--green-dim);
+    }
+
+    /* =============================================
+       ゲームキャンバス（実際に描画される領域）
+       canvasはJavaScriptでゲームを描く「画用紙」
+    ============================================= */
+    #gameCanvas {
+      border: 2px solid var(--border);
+      display: block;
+      /* ゲーム画面のサイズはJSで動的に設定する */
+      box-shadow:
+        0 0 0 1px var(--accent),
+        0 0 30px #7b5ea733,
+        inset 0 0 60px #00000066;
+      image-rendering: pixelated; /* ドット絵をくっきり表示 */
+    }
+
+    /* =============================================
+       ゲームオーバー・スタート画面（オーバーレイ）
+       ゲーム中は非表示、終了時に上に重ねて表示
+    ============================================= */
+    #overlay {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: #0a0a0fcc;
+      border: 2px solid var(--border);
+      padding: 40px;
+      text-align: center;
+      backdrop-filter: blur(4px);
+    }
+
+    #overlay h2 {
+      font-family: 'Press Start 2P', monospace;
+      font-size: clamp(13px, 2.5vw, 20px);
+      color: var(--food);
+      text-shadow: 0 0 20px var(--food-glow);
+      line-height: 1.6;
+    }
+
+    #overlay p {
+      font-size: 12px;
+      color: var(--text);
+      line-height: 1.8;
+    }
+
+    .btn {
+      font-family: 'Press Start 2P', monospace;
+      font-size: 11px;
+      background: transparent;
+      color: var(--green);
+      border: 2px solid var(--green);
+      padding: 12px 28px;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: all 0.15s;
+      margin-top: 8px;
+    }
+
+    .btn:hover {
+      background: var(--green);
+      color: var(--bg);
+      box-shadow: 0 0 20px var(--green);
+    }
+
+    /* キャンバスとオーバーレイを同じ場所に重ねるための親要素 */
+    .canvas-wrapper {
+      position: relative;
+      line-height: 0; /* 余白を消す */
+    }
+
+    /* =============================================
+       操作説明
+    ============================================= */
+    .controls {
+      margin-top: 16px;
+      font-size: 10px;
+      color: #666688;
+      text-align: center;
+      line-height: 2;
+      letter-spacing: 1px;
+    }
+
+    .key {
+      display: inline-block;
+      border: 1px solid #444466;
+      padding: 1px 6px;
+      border-radius: 3px;
+      font-size: 9px;
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🐍 SNAKE</h1>
+
+  <!-- スコア表示 -->
+  <div class="score-board">
+    <div class="score-item">
+      <span class="score-label">SCORE</span>
+      <span class="score-value" id="score">0</span>
+    </div>
+    <div class="score-item">
+      <span class="score-label">BEST</span>
+      <span class="score-value" id="highScore">0</span>
+    </div>
+  </div>
+
+  <!-- ゲームエリア（canvasとオーバーレイを重ねる） -->
+  <div class="canvas-wrapper">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- スタート・ゲームオーバー画面 -->
+    <div id="overlay">
+      <h2>SNAKE<br>GAME</h2>
+      <p>矢印キーでスネークを操作<br>えさを食べてスコアを伸ばせ！</p>
+      <button class="btn" onclick="startGame()">▶ START</button>
+    </div>
+  </div>
+
+  <!-- 操作説明 -->
+  <div class="controls">
+    <span class="key">↑</span>
+    <span class="key">↓</span>
+    <span class="key">←</span>
+    <span class="key">→</span>
+    &nbsp; 移動 &nbsp;|&nbsp;
+    <span class="key">P</span> 一時停止
+  </div>
+
+  <script>
+    // =============================================
+    // JavaScriptでゲームのロジックを書く
+    // HTML要素を取得して操作する
+    // =============================================
+
+    // HTML要素を変数に入れておく（何度も使うため）
+    const canvas    = document.getElementById('gameCanvas');
+    const ctx       = canvas.getContext('2d'); // 2D描画用のツール
+    const overlay   = document.getElementById('overlay');
+    const scoreEl   = document.getElementById('score');
+    const highScEl  = document.getElementById('highScore');
+
+    // =============================================
+    // ゲームの設定（定数）
+    // ここの数字を変えるとゲームが変わる！
+    // =============================================
+    const GRID      = 20;         // マス目の数（縦横 20×20）
+    const CELL      = 24;         // 1マスのピクセルサイズ
+    const SIZE      = GRID * CELL; // キャンバス全体のサイズ = 480px
+    const INIT_SPD  = 150;        // 最初の速度（ミリ秒。小さいほど速い）
+    const MIN_SPD   = 60;         // 最大速度の上限（これ以上速くならない）
+
+    // キャンバスのサイズをJSで設定
+    canvas.width  = SIZE;
+    canvas.height = SIZE;
+    // オーバーレイのサイズもキャンバスに合わせる
+    overlay.style.width  = SIZE + 'px';
+    overlay.style.height = SIZE + 'px';
+
+    // =============================================
+    // ゲームの状態を管理する変数
+    // =============================================
+    let snake;      // スネークの体（座標の配列）
+    let food;       // えさの座標
+    let dir;        // 現在の進む方向
+    let nextDir;    // 次のフレームで適用する方向（連打対策）
+    let score;      // 現在のスコア
+    let highScore = 0; // ハイスコア
+    let gameLoop;   // ゲームループのタイマーID
+    let speed;      // 現在の速度
+    let paused = false;
+    let running = false;
+
+    // =============================================
+    // ゲーム開始処理
+    // =============================================
+    function startGame() {
+      // 初期状態をリセット
+      snake   = [{ x: 10, y: 10 }]; // スネークは最初1マス、中央から開始
+      dir     = { x: 1, y: 0 };     // 最初は右に進む
+      nextDir = { x: 1, y: 0 };
+      score   = 0;
+      speed   = INIT_SPD;
+      paused  = false;
+      running = true;
+
+      scoreEl.textContent = 0;
+
+      // えさをランダムな場所に置く
+      placeFood();
+
+      // オーバーレイを隠す
+      overlay.style.display = 'none';
+
+      // 古いゲームループが動いていれば止める
+      clearInterval(gameLoop);
+
+      // ゲームループ開始（speedミリ秒ごとにupdate関数を呼ぶ）
+      gameLoop = setInterval(update, speed);
+    }
+
+    // =============================================
+    // ゲームループ（毎フレーム呼ばれる処理）
+    // =============================================
+    function update() {
+      if (paused) return;
+
+      // 方向を更新（キー入力を反映）
+      dir = nextDir;
+
+      // スネークの頭の新しい座標を計算
+      const head = {
+        x: snake[0].x + dir.x,
+        y: snake[0].y + dir.y
+      };
+
+      // --- 衝突判定 ---
+
+      // 壁に当たったか？（画面外に出たか？）
+      if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID) {
+        return gameOver();
+      }
+
+      // 自分の体に当たったか？
+      for (let i = 0; i < snake.length; i++) {
+        if (snake[i].x === head.x && snake[i].y === head.y) {
+          return gameOver();
+        }
+      }
+
+      // 頭を配列の先頭に追加（スネークが1マス進む）
+      snake.unshift(head);
+
+      // えさを食べたか？
+      if (head.x === food.x && head.y === food.y) {
+        // 食べた！→ スコアを増やしてえさを再配置
+        score += 10;
+        scoreEl.textContent = score;
+        if (score > highScore) {
+          highScore = score;
+          highScEl.textContent = highScore;
+        }
+        placeFood();
+
+        // 食べるたびに少しスピードアップ
+        speed = Math.max(MIN_SPD, speed - 5);
+        clearInterval(gameLoop);
+        gameLoop = setInterval(update, speed);
+      } else {
+        // 食べていない → 尻尾を削除（見た目上、前に進んだだけ）
+        snake.pop();
+      }
+
+      // 画面を再描画
+      draw();
+    }
+
+    // =============================================
+    // 描画処理（canvas に実際に絵を描く）
+    // =============================================
+    function draw() {
+      // 背景を塗りつぶす
+      ctx.fillStyle = '#0a0a0f';
+      ctx.fillRect(0, 0, SIZE, SIZE);
+
+      // グリッド線（薄く）
+      ctx.strokeStyle = '#16161f';
+      ctx.lineWidth = 0.5;
+      for (let i = 0; i <= GRID; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * CELL, 0);
+        ctx.lineTo(i * CELL, SIZE);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i * CELL);
+        ctx.lineTo(SIZE, i * CELL);
+        ctx.stroke();
+      }
+
+      // スネークを描く
+      for (let i = 0; i < snake.length; i++) {
+        const seg = snake[i];
+        const x = seg.x * CELL;
+        const y = seg.y * CELL;
+        const pad = 2; // マスより少し小さく描く
+
+        if (i === 0) {
+          // 頭は白く光らせる
+          ctx.shadowBlur  = 15;
+          ctx.shadowColor = '#ffffff';
+          ctx.fillStyle   = '#ffffff';
+        } else {
+          // 体は緑でグラデーション（頭から遠いほど暗く）
+          const ratio = i / snake.length;
+          ctx.shadowBlur  = 8;
+          ctx.shadowColor = '#00ff88';
+          ctx.fillStyle   = `hsl(151, 100%, ${50 - ratio * 30}%)`;
+        }
+
+        ctx.fillRect(x + pad, y + pad, CELL - pad * 2, CELL - pad * 2);
+      }
+
+      // えさを描く（赤い光るドット）
+      ctx.shadowBlur  = 20;
+      ctx.shadowColor = '#ff4466';
+      ctx.fillStyle   = '#ff4466';
+      const fp = 3;
+      ctx.beginPath();
+      ctx.arc(
+        food.x * CELL + CELL / 2,
+        food.y * CELL + CELL / 2,
+        CELL / 2 - fp,
+        0, Math.PI * 2
+      );
+      ctx.fill();
+
+      // shadowをリセット
+      ctx.shadowBlur = 0;
+    }
+
+    // =============================================
+    // えさをランダムに配置する
+    // スネークの上には置かない！
+    // =============================================
+    function placeFood() {
+      let pos;
+      do {
+        pos = {
+          x: Math.floor(Math.random() * GRID),
+          y: Math.floor(Math.random() * GRID)
+        };
+        // スネークと被っていたらやり直し
+      } while (snake.some(s => s.x === pos.x && s.y === pos.y));
+      food = pos;
+    }
+
+    // =============================================
+    // ゲームオーバー処理
+    // =============================================
+    function gameOver() {
+      running = false;
+      clearInterval(gameLoop);
+
+      // オーバーレイにゲームオーバー内容を表示
+      overlay.innerHTML = `
+        <h2>GAME<br>OVER</h2>
+        <p>スコア：<strong style="color:#00ff88">${score}</strong><br>
+           ベスト：<strong style="color:#00ff88">${highScore}</strong></p>
+        <button class="btn" onclick="startGame()">▶ もう一度</button>
+      `;
+      overlay.style.display = 'flex';
+    }
+
+    // =============================================
+    // キーボード入力の処理
+    // キーが押されたら方向を変える
+    // =============================================
+    document.addEventListener('keydown', (e) => {
+      switch (e.key) {
+        // 矢印キーの処理
+        // 逆方向には曲がれない（例：右に進んでいる時は左に曲がれない）
+        case 'ArrowUp':
+          if (dir.y !== 1)  nextDir = { x: 0, y: -1 };
+          e.preventDefault(); // ページがスクロールしないようにする
+          break;
+        case 'ArrowDown':
+          if (dir.y !== -1) nextDir = { x: 0, y: 1 };
+          e.preventDefault();
+          break;
+        case 'ArrowLeft':
+          if (dir.x !== 1)  nextDir = { x: -1, y: 0 };
+          e.preventDefault();
+          break;
+        case 'ArrowRight':
+          if (dir.x !== -1) nextDir = { x: 1, y: 0 };
+          e.preventDefault();
+          break;
+
+        // P キーで一時停止
+        case 'p':
+        case 'P':
+          if (!running) break;
+          paused = !paused;
+          if (!paused) draw(); // 再開したら再描画
+          break;
+      }
+    });
+  </script>
+</body>
+</html>
